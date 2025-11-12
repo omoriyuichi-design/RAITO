@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Untitled</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>3対3サッカーゲーム（キーパー・凹型ゴール）</title>
+<style>
+  canvas {
+    background-color: green;
+    display: block;
+    margin: 0 auto;
+    border: 2px solid #000;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="600" height="400"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const PLAYER_RADIUS = 15;
+const BALL_RADIUS = 10;
+const SPEED = 3;
+
+// プレイヤー情報
+let players = [
+    {x: 100, y: 200, number: 1, team: 'ally', controlled: true}, // 操作プレイヤー
+    {x: 200, y: 100, number: 2, team: 'ally', controlled: false},
+    {x: 200, y: 300, number: 3, team: 'ally', controlled: false},
+    {x: 500, y: 100, number: 4, team: 'enemy', controlled: false},
+    {x: 500, y: 300, number: 5, team: 'enemy', controlled: false},
+    {x: 400, y: 200, number: 6, team: 'enemy', controlled: false}
+];
+
+// キーパー
+let goalkeepers = [
+    {x: 10 + 15, y: 200, team: 'enemy', vx: 2}, // 左ゴール
+    {x: 590 - 15, y: 200, team: 'ally', vx: 2}   // 右ゴール
+];
+
+// ボール
+let ball = {x: 300, y: 200, vx: 0, vy: 0};
+
+// ゴール（凹型）
+const goalLeft = {x: 0, y: 150, width: 20, height: 100};
+const goalRight = {x: 580, y: 150, width: 20, height: 100};
+
+// キー入力
+let keys = {};
+window.addEventListener('keydown', e => keys[e.key] = true);
+window.addEventListener('keyup', e => keys[e.key] = false);
+
+// ゲームリセット
+function resetGame() {
+    players[0].x = 100; players[0].y = 200;
+    players[1].x = 200; players[1].y = 100;
+    players[2].x = 200; players[2].y = 300;
+    players[3].x = 500; players[3].y = 100;
+    players[4].x = 500; players[4].y = 300;
+    players[5].x = 400; players[5].y = 200;
+    goalkeepers[0].y = 200;
+    goalkeepers[1].y = 200;
+    ball.x = 300; ball.y = 200; ball.vx = 0; ball.vy = 0;
+}
+
+// プレイヤー描画
+function drawPlayers() {
+    players.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, PLAYER_RADIUS, 0, Math.PI*2);
+        ctx.fillStyle = p.team === 'ally' ? 'blue' : 'red';
+        ctx.fill();
+        ctx.fillStyle = 'white';
+        ctx.font = '12px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.number, p.x, p.y);
+    });
+
+    // キーパー描画
+    goalkeepers.forEach(gk => {
+        ctx.beginPath();
+        ctx.rect(gk.x - 10, gk.y - 30, 20, 60);
+        ctx.fillStyle = 'orange';
+        ctx.fill();
+    });
+}
+
+// ボール描画
+function drawBall() {
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, BALL_RADIUS, 0, Math.PI*2);
+    ctx.fillStyle = 'white';
+    ctx.fill();
+}
+
+// ゴール描画（凹型）
+function drawGoals() {
+    ctx.fillStyle = 'yellow';
+    // 左ゴール
+    ctx.fillRect(goalLeft.x, goalLeft.y, goalLeft.width, 30); // 上の部分
+    ctx.fillRect(goalLeft.x, goalLeft.y + 70, goalLeft.width, 30); // 下の部分
+    // 右ゴール
+    ctx.fillRect(goalRight.x, goalRight.y, goalRight.width, 30);
+    ctx.fillRect(goalRight.x, goalRight.y + 70, goalRight.width, 30);
+}
+
+// プレイヤー移動
+function movePlayers() {
+    // 操作プレイヤー
+    let p = players[0];
+    if(keys['ArrowUp']) p.y -= SPEED;
+    if(keys['ArrowDown']) p.y += SPEED;
+    if(keys['ArrowLeft']) p.x -= SPEED;
+    if(keys['ArrowRight']) p.x += SPEED;
+
+    // AIプレイヤー
+    for(let i=1; i<players.length; i++){
+        let ai = players[i];
+        let dx = ball.x - ai.x;
+        let dy = ball.y - ai.y;
+        let dist = Math.sqrt(dx*dx + dy*dy);
+        if(dist > 1){
+            ai.x += SPEED * dx / dist * 0.5;
+            ai.y += SPEED * dy / dist * 0.5;
+        }
+    }
+}
+
+// キーパー移動
+function moveGoalkeepers() {
+    goalkeepers.forEach(gk => {
+        gk.y += gk.vx;
+        if(gk.y < 150 + 30 || gk.y > 250 - 30) gk.vx *= -1;
+
+        // ボール接触判定
+        if(ball.x > gk.x - 10 && ball.x < gk.x + 10 && ball.y > gk.y - 30 && ball.y < gk.y + 30){
+            let angle = Math.atan2(ball.y - gk.y, ball.x - gk.x);
+            let speed = 5;
+            ball.vx = Math.cos(angle) * speed;
+            ball.vy = Math.sin(angle) * speed;
+        }
+    });
+}
+
+// ボール移動
+function moveBall() {
+    ball.x += ball.vx;
+    ball.y += ball.vy;
+
+    // 摩擦
+    ball.vx *= 0.95;
+    ball.vy *= 0.95;
+
+    // プレイヤー接触
+    players.forEach(p => {
+        let dx = ball.x - p.x;
+        let dy = ball.y - p.y;
+        let dist = Math.sqrt(dx*dx + dy*dy);
+        if(dist < PLAYER_RADIUS + BALL_RADIUS){
+            let angle = Math.atan2(dy, dx);
+            let speed = 5;
+            ball.vx = Math.cos(angle) * speed;
+            ball.vy = Math.sin(angle) * speed;
+        }
+    });
+
+    // 壁に反射
+    if(ball.x < BALL_RADIUS) { ball.x = BALL_RADIUS; ball.vx *= -1; }
+    if(ball.x > canvas.width - BALL_RADIUS) { ball.x = canvas.width - BALL_RADIUS; ball.vx *= -1; }
+    if(ball.y < BALL_RADIUS) { ball.y = BALL_RADIUS; ball.vy *= -1; }
+    if(ball.y > canvas.height - BALL_RADIUS) { ball.y = canvas.height - BALL_RADIUS; ball.vy *= -1; }
+}
+
+// パス機能
+function passBall() {
+    if(keys[' ']) {
+        let p = players[0];
+        let closest = null;
+        let minDist = Infinity;
+        players.forEach(other => {
+            if(other.team === p.team && other !== p){
+                let dx = other.x - p.x;
+                let dy = other.y - p.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                if(dist < minDist){
+                    minDist = dist;
+                    closest = other;
+                }
+            }
+        });
+        if(closest){
+            let dx = closest.x - ball.x;
+            let dy = closest.y - ball.y;
+            let angle = Math.atan2(dy, dx);
+            let speed = 6;
+            ball.vx = Math.cos(angle) * speed;
+            ball.vy = Math.sin(angle) * speed;
+        }
+    }
+}
+
+// ゴール判定（開口部分のみ）
+function checkGoal() {
+    // 左ゴール開口部分
+    if(ball.x - BALL_RADIUS < goalLeft.x + goalLeft.width &&
+       ball.y > goalLeft.y + 30 && ball.y < goalLeft.y + 70) {
+        alert('右チームのゴール！');
+        resetGame();
+    }
+
+    // 右ゴール開口部分
+    if(ball.x + BALL_RADIUS > goalRight.x &&
+       ball.y > goalRight.y + 30 && ball.y < goalRight.y + 70) {
+        alert('左チームのゴール！');
+        resetGame();
+    }
+}
+
+// ゲームループ
+function gameLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawGoals();
+    movePlayers();
+    moveGoalkeepers();
+    passBall();
+    moveBall();
+    drawPlayers();
+    drawBall();
+    checkGoal();
+    requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
